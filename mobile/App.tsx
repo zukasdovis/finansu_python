@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { File, Paths } from 'expo-file-system';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -67,16 +68,27 @@ const PERIODS: { key: Period; label: string }[] = [
   { key: 'ALL', label: 'Viskas' },
 ];
 
+// Paskutiniai serverio duomenys telefone: rodom iškart, kol serveris bunda
+const cacheFile = new File(Paths.document, 'cache.json');
+type Cache = { receipts: Receipt[]; incomes: Income[] };
+function readCache(): Cache {
+  try {
+    if (cacheFile.exists) return JSON.parse(cacheFile.textSync());
+  } catch {}
+  return { receipts: [], incomes: [] };
+}
+
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
-  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [cache] = useState(readCache);
+  const [receipts, setReceipts] = useState<Receipt[]>(cache.receipts);
   const [categories, setCategories] = useState<string[]>(Object.keys(CATEGORY_STYLE));
   const [openReceiptId, setOpenReceiptId] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
-  const [incomes, setIncomes] = useState<Income[]>([]);
+  const [incomes, setIncomes] = useState<Income[]>(cache.incomes);
   const [entryFilter, setEntryFilter] = useState<EntryFilter>('all');
   const [incomeCategories, setIncomeCategories] = useState<string[]>(Object.keys(INCOME_ICONS));
 
@@ -89,6 +101,10 @@ export default function App() {
       Alert.alert('Nepavyko įkelti duomenų', errorText(e));
     }
   }, []);
+
+  useEffect(() => {
+    cacheFile.write(JSON.stringify({ receipts, incomes })).catch(() => {});
+  }, [receipts, incomes]);
 
   useEffect(() => {
     reload();

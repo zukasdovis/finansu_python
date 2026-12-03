@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import Receipt, ReceiptItem
 from app.schemas import ManualExpenseCreate, ReceiptItemUpdate
@@ -73,7 +73,8 @@ def create_receipt_from_extraction(
 
 
 def get_receipts(db: Session) -> list[Receipt]:
-    return list(db.scalars(select(Receipt).order_by(Receipt.id.desc())).all())
+    # selectinload: visos prekės viena užklausa, o ne po vieną kiekvienam čekiui
+    return list(db.scalars(select(Receipt).options(selectinload(Receipt.items)).order_by(Receipt.id.desc())).all())
 
 
 def get_receipt(db: Session, receipt_id: int) -> Receipt | None:

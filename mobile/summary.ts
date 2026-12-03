@@ -58,6 +58,19 @@ export function summarize(receipts: Receipt[], from: string | null): Summary {
   };
 }
 
+// Įrašų filtras: visi, tik nereikalingos išlaidos, tik pajamos arba viena kategorija
+export type EntryFilter = 'all' | 'unnecessary' | 'income' | { category: string };
+
+// Kiek čekio sumos tenka filtrui (tik tinkančios prekės); 0 = čekis netinka
+export function matchedAmount(receipt: Receipt, filter: EntryFilter): number {
+  if (filter === 'all') return receipt.total;
+  if (filter === 'income') return 0;
+  const cents = receipt.items
+    .filter((i) => (filter === 'unnecessary' ? !i.is_necessary : i.category === filter.category))
+    .reduce((sum, i) => sum + Math.round(i.total_price * 100), 0);
+  return cents / 100;
+}
+
 export function sumIncome(incomes: Income[], from: string | null): number {
   const cents = incomes
     .filter((i) => !from || i.received_date >= from)

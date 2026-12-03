@@ -32,7 +32,16 @@ import {
 } from './api';
 import { Donut, SpendingLine } from './charts';
 import { ManualExpenseSheet } from './ManualExpenseSheet';
-import { formatEur, Period, periodStart, receiptDate, summarize, sumIncome } from './summary';
+import {
+  EntryFilter,
+  formatEur,
+  matchedAmount,
+  Period,
+  periodStart,
+  receiptDate,
+  summarize,
+  sumIncome,
+} from './summary';
 import {
   CATEGORY_STYLE,
   CHART_CATEGORIES,
@@ -68,6 +77,7 @@ export default function App() {
   const [scanning, setScanning] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [incomes, setIncomes] = useState<Income[]>([]);
+  const [entryFilter, setEntryFilter] = useState<EntryFilter>('all');
   const [incomeCategories, setIncomeCategories] = useState<string[]>(Object.keys(INCOME_ICONS));
 
   const reload = useCallback(async () => {
@@ -223,7 +233,13 @@ export default function App() {
                 onDelete={() => confirmDelete(opened)}
               />
             ) : (
-              <EntriesScreen entries={entries} onOpen={openEntry} onRefresh={reload} />
+              <EntriesScreen
+                entries={entries}
+                filter={entryFilter}
+                onFilter={setEntryFilter}
+                onOpen={openEntry}
+                onRefresh={reload}
+              />
             ))}
         </View>
 
@@ -447,8 +463,19 @@ function CategoryIcon({ category, size = 44 }: { category: string; size?: number
   );
 }
 
-function EntryRow({ entry, onPress, last }: { entry: Entry; onPress: () => void; last?: boolean }) {
-  if (entry.kind === 'expense') return <ReceiptRow receipt={entry.receipt} onPress={onPress} last={last} />;
+function EntryRow({
+  entry,
+  onPress,
+  last,
+  amount,
+}: {
+  entry: Entry;
+  onPress: () => void;
+  last?: boolean;
+  amount?: number;
+}) {
+  if (entry.kind === 'expense')
+    return <ReceiptRow receipt={entry.receipt} onPress={onPress} last={last} amount={amount} />;
 
   const { income } = entry;
   const style = incomeStyle(income.category);
@@ -469,40 +496,109 @@ function EntryRow({ entry, onPress, last }: { entry: Entry; onPress: () => void;
   );
 }
 
-function ReceiptRow({ receipt, onPress, last }: { receipt: Receipt; onPress: () => void; last?: boolean }) {
+function ReceiptRow({
+  receipt,
+  onPress,
+  last,
+  amount,
+}: {
+  receipt: Receipt;
+  onPress: () => void;
+  last?: boolean;
+  amount?: number; // filtruojant: tik tinkančių prekių suma
+}) {
   const category = mainCategory(receipt);
+  const partial = amount !== undefined && amount !== receipt.total;
   return (
     <Pressable style={[styles.row, !last && styles.rowBorder]} onPress={onPress}>
       <CategoryIcon category={category} />
       <View style={styles.fill}>
         <Text style={styles.textStrong}>{receipt.store_name}</Text>
-        <Text style={styles.muted}>{category}</Text>
+        <Text style={styles.muted}>{partial ? `iš ${formatEur(receipt.total)} čekio` : category}</Text>
       </View>
       <View style={styles.alignEnd}>
-        <Text style={styles.textStrong}>−{formatEur(receipt.total)}</Text>
+        <Text style={styles.textStrong}>−{formatEur(amount ?? receipt.total)}</Text>
         <Text style={styles.muted}>{receiptDate(receipt)}</Text>
       </View>
     </Pressable>
   );
 }
 
+const sameFilter = (a: EntryFilter, b: EntryFilter) =>
+  typeof a === 'string' || typeof b === 'string' ? a === b : a.category === b.category;
+
 function EntriesScreen({
   entries,
+  filter,
+  onFilter,
   onOpen,
   onRefresh,
 }: {
   entries: Entry[];
+  filter: EntryFilter;
+  onFilter: (filter: EntryFilter) => void;
   onOpen: (entry: Entry) => void;
   onRefresh: () => Promise<void>;
 }) {
   const [refreshing, setRefreshing] = useState(false);
 
+  // kategorijos, kurios iš tikrųjų yra įrašuose, didžiausios pirmos
+  const totals = new Map<string, number>();
+  for (const e of entries) {
+    if (e.kind !== 'expense') continue;
+    for (const i of e.receipt.items) totals.set(i.category, (totals.get(i.category) ?? 0) + i.total_price);
+  }
+  const usedCategories = [...totals].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+
+  const chips: { label: string; value: EntryFilter }[] = [
+    { label: 'Visi', value: 'all' },
+    { label: 'Nereikalingos', value: 'unnecessary' },
+    { label: 'Pajamos', value: 'income' },
+    ...usedCategories.map((c) => ({ label: c, value: { category: c } })),
+  ];
+
+  const rows = entries
+    .map((entry) => ({
+      entry,
+      amount: entry.kind === 'income' ? entry.income.amount : matchedAmount(entry.receipt, filter),
+    }))
+    .filter(({ entry, amount }) =>
+      filter === 'all' ? true : filter === 'income' ? entry.kind === 'income' : entry.kind === 'expense' && amount > 0,
+    );
+  const filteredCents = rows.reduce((sum, r) => sum + Math.round(r.amount * 100), 0);
+
   return (
     <FlatList
-      data={entries}
-      keyExtractor={(e) => e.key}
+      data={rows}
+      keyExtractor={(r) => r.entry.key}
       contentContainerStyle={styles.page}
-      ListHeaderComponent={<Text style={styles.hero}>Įrašai</Text>}
+      ListHeaderComponent={
+        <View>
+          <Text style={styles.hero}>Įrašai</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            {chips.map((chip) => {
+              const selected = sameFilter(chip.value, filter);
+              return (
+                <Pressable
+                  key={chip.label}
+                  onPress={() => onFilter(chip.value)}
+                  style={[styles.filterChip, selected && styles.filterChipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={[styles.filterChipText, selected && styles.filterChipTextActive]}>{chip.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {filter !== 'all' && (
+            <Text style={[styles.muted, styles.filterSummary]}>
+              {rows.length} {rows.length === 1 ? 'įrašas' : 'įrašai'} · {filter === 'income' ? '+' : '−'}
+              {formatEur(filteredCents / 100)}
+            </Text>
+          )}
+        </View>
+      }
       refreshControl={
         <RefreshControl
           tintColor={colors.muted}
@@ -514,16 +610,25 @@ function EntriesScreen({
           }}
         />
       }
-      ListEmptyComponent={<Text style={styles.muted}>Įrašų dar nėra. Spausk + apačioje.</Text>}
+      ListEmptyComponent={
+        <Text style={styles.muted}>
+          {filter === 'all' ? 'Įrašų dar nėra. Spausk + apačioje.' : 'Pagal šį filtrą įrašų nėra.'}
+        </Text>
+      }
       renderItem={({ item, index }) => (
         <View
           style={[
             styles.listCard,
             index === 0 && styles.listCardFirst,
-            index === entries.length - 1 && styles.listCardLast,
+            index === rows.length - 1 && styles.listCardLast,
           ]}
         >
-          <EntryRow entry={item} onPress={() => onOpen(item)} last={index === entries.length - 1} />
+          <EntryRow
+            entry={item.entry}
+            amount={filter === 'all' ? undefined : item.amount}
+            onPress={() => onOpen(item.entry)}
+            last={index === rows.length - 1}
+          />
         </View>
       )}
     />
@@ -677,6 +782,12 @@ const styles = StyleSheet.create({
   iconBox: { borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 
   listCard: { backgroundColor: colors.card },
+  filterRow: { gap: 8, paddingBottom: 12 },
+  filterChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: colors.card },
+  filterChipActive: { backgroundColor: colors.text },
+  filterChipText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
+  filterChipTextActive: { color: colors.bg },
+  filterSummary: { marginBottom: 12, fontSize: 15 },
   listCardFirst: { borderTopLeftRadius: 20, borderTopRightRadius: 20 },
   listCardLast: { borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
 

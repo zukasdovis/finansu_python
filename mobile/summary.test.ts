@@ -1,6 +1,6 @@
 // Paleisti: node summary.test.ts
 import assert from 'node:assert/strict';
-import { formatEur, parseAmount, periodStart, summarize, sumIncome } from './summary.ts';
+import { formatEur, matchedAmount, parseAmount, periodStart, summarize, sumIncome } from './summary.ts';
 
 const item = (total_price: number, is_necessary: boolean, category = 'Maistas') =>
   ({ id: 0, name: '', quantity: 1, total_price, category, is_necessary, reason: '', user_corrected: false });
@@ -43,4 +43,11 @@ const incomes = [
 ];
 assert.equal(sumIncome(incomes, '2026-11-03'), 1850.3);
 assert.equal(sumIncome(incomes, null), 1900.3);
+// filtras: tik tinkančių prekių suma
+assert.equal(matchedAmount(receipts[0], 'all'), 0.3);
+assert.equal(matchedAmount(receipts[0], 'unnecessary'), 1.59);
+assert.equal(matchedAmount(receipts[0], { category: 'Maistas' }), 0.3); // 0.1 + 0.2 be float klaidos
+assert.equal(matchedAmount(receipts[0], { category: 'Sveikata' }), 0);
+assert.equal(matchedAmount(receipts[2], 'unnecessary'), 0);
+assert.equal(matchedAmount(receipts[0], 'income'), 0);
 console.log('summary OK');

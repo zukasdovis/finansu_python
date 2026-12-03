@@ -1,0 +1,25 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> pasirinkti šią repozitoriją.
+# Slaptos reikšmės (sync: false) įvedamos Render puslapyje, ne čia.
+services:
+  - type: web
+    name: finansai-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: v0.1
+    buildCommand: pip install -r requirements.txt
+    # shortcut: migracijos paleidžiamos prie starto, nes preDeployCommand nemokamame plane neveikia
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.14
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: API_KEY
+        sync: false

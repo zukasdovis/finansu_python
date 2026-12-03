@@ -53,6 +53,6 @@ def delete_product_endpoint(product_id: int, db: Session = Depends(get_db)):
     deleted_product = delete_product(db, product_id)
 
     if deleted_product is None:
-        raise HTTPException(status=404, detail="Product not found")
+        raise HTTPException(status_code=404, detail="Product not found")
 
     return deleted_product

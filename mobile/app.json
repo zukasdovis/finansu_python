@@ -23,6 +23,18 @@
     },
     "plugins": [
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7682e993-5acb-4651-8efe-78826c14e78d"
+      }
+    },
+    "owner": "dovydaszukas",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/7682e993-5acb-4651-8efe-78826c14e78d"
+    }
   }
 }
